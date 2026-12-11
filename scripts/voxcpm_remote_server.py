@@ -3,11 +3,11 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
+import wave
 from io import BytesIO
 from pathlib import Path
 from inspect import signature
 
-import soundfile as sf
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 
@@ -34,16 +34,13 @@ def health() -> dict:
         import torch
 
         cuda_available = torch.cuda.is_available()
-        cuda_device = torch.cuda.get_device_name(0) if cuda_available else ""
     except Exception:
         cuda_available = False
-        cuda_device = ""
     return {
         "ok": True,
         "engine": "voxcpm2",
         "model": MODEL_NAME,
         "cuda_available": cuda_available,
-        "cuda_device": cuda_device,
     }
 
 
@@ -64,6 +61,14 @@ async def synthesize_file(
     with tempfile.TemporaryDirectory(prefix="voxcpm_") as temporary:
         reference_path = Path(temporary) / "reference.wav"
         reference_path.write_bytes(await speaker_audio.read())
+        try:
+            with wave.open(str(reference_path), "rb") as audio:
+                if audio.getnframes() <= 0 or not audio.readframes(1):
+                    raise wave.Error("Empty audio")
+        except (EOFError, wave.Error) as exc:
+            raise HTTPException(status_code=400, detail="A PCM WAV reference is required") from exc
+        import soundfile as sf
+
         with _lock:
             model = get_model()
             kwargs = {

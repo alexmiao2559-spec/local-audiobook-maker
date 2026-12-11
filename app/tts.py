@@ -5,12 +5,20 @@ import re
 import subprocess
 import wave
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import urlparse
 
 import httpx
 import imageio_ffmpeg
 
 from app.emotion import NarrationStyle
+
+
+REFERENCE_AUDIO_SUFFIXES = frozenset({
+    ".aac", ".aif", ".aifc", ".aiff", ".alac", ".flac", ".m4a", ".mp3",
+    ".mp4", ".oga", ".ogg", ".opus", ".wav", ".webm", ".wma",
+})
+REFERENCE_AUDIO_FORMATS = "aac,aiff,asf,flac,matroska,mov,mp3,ogg,wav,webm"
 
 
 class TtsError(RuntimeError):
@@ -191,44 +199,55 @@ class IndexTTS2Client:
 
 
 def _prepare_indextts2_reference(path: Path) -> Path:
-    if not path.exists():
-        raise TtsError(f"IndexTTS2 reference audio not found: {path}")
-
-    if path.suffix.lower() == ".wav":
+    if not path.is_file() or path.suffix.lower() not in REFERENCE_AUDIO_SUFFIXES:
+        raise TtsError("参考录音须为受支持的本地音频文件。")
+    path = path.resolve()
+    if path.suffix.lower() == ".wav" and _is_reference_wav(path):
         return path
 
     cache_dir = path.parent / "_indextts2_refs"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    wav_path = cache_dir / f"{path.stem}.wav"
-    if wav_path.exists() and wav_path.stat().st_size > 0 and wav_path.stat().st_mtime >= path.stat().st_mtime:
+    wav_path = cache_dir / f"{path.name}.wav"
+    if _is_reference_wav(wav_path) and wav_path.stat().st_mtime >= path.stat().st_mtime:
         return wav_path
 
-    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-    command = [
-        ffmpeg,
-        "-y",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        str(path),
-        "-ac",
-        "1",
-        "-ar",
-        "24000",
-        "-sample_fmt",
-        "s16",
-        str(wav_path),
-    ]
-    try:
-        subprocess.run(command, check=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    except subprocess.CalledProcessError as exc:
-        detail = (exc.stderr or exc.stdout or "").strip()
-        raise TtsError(f"无法把参考音频转换为 IndexTTS2 可用的 WAV：{detail}") from exc
-
-    if not wav_path.exists() or wav_path.stat().st_size == 0:
-        raise TtsError("参考音频转换失败：没有生成 WAV 文件。")
+    with TemporaryDirectory(prefix="reference-", dir=cache_dir) as scratch:
+        output = Path(scratch) / "reference.wav"
+        command = [
+            imageio_ffmpeg.get_ffmpeg_exe(),
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel", "error",
+            "-protocol_whitelist", "file",
+            "-format_whitelist", REFERENCE_AUDIO_FORMATS,
+            "-i", str(path),
+            "-map", "0:a:0",
+            "-ac", "1",
+            "-ar", "24000",
+            "-c:a", "pcm_s16le",
+            str(output),
+        ]
+        try:
+            subprocess.run(command, check=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        except subprocess.CalledProcessError as exc:
+            raise TtsError("无法转换参考音频，请上传受支持的本地录音。") from exc
+        if not _is_reference_wav(output):
+            raise TtsError("参考音频转换失败：没有生成有效的 WAV 文件。")
+        output.replace(wav_path)
     return wav_path
+
+
+def _is_reference_wav(path: Path) -> bool:
+    try:
+        with wave.open(str(path), "rb") as audio:
+            return (
+                audio.getnchannels() == 1
+                and audio.getframerate() == 24000
+                and audio.getsampwidth() == 2
+                and len(audio.readframes(1)) == 2
+            )
+    except (OSError, EOFError, wave.Error):
+        return False
 
 
 class VoxCPMClient:

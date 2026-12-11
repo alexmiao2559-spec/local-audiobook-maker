@@ -20,7 +20,13 @@ from app.emotion import get_style, style_with_overrides
 from app.jobs import job_dir, list_jobs, load_job, save_job, update_job, utc_now
 from app.pingshu import PingshuOptions, adapt_chunks_to_pingshu, normalize_mode, segments_to_tts_text
 from app.text_processing import Chunk, chunk_chapters, clean_text, split_chapters
-from app.tts import DemoSilentClient, ElevenLabsClient, IndexTTS2Client, VoxCPMClient
+from app.tts import (
+    REFERENCE_AUDIO_SUFFIXES,
+    DemoSilentClient,
+    ElevenLabsClient,
+    IndexTTS2Client,
+    VoxCPMClient,
+)
 from app.voices import default_voice_path, load_default_voice, save_default_voice
 
 
@@ -106,6 +112,10 @@ async def create_job(
         raise HTTPException(status_code=400, detail="所选的语音服务尚未配置。")
     voice_id = voice_id.strip() if provider == "elevenlabs" else ""
 
+    voice_samples = [sample for sample in voice_samples or [] if sample.filename]
+    if any(Path(sample.filename or "").suffix.lower() not in REFERENCE_AUDIO_SUFFIXES for sample in voice_samples):
+        raise HTTPException(status_code=400, detail="声音样本须为受支持的音频文件，例如 WAV、MP3、M4A 或 FLAC。")
+
     pingshu_mode = normalize_mode(pingshu_mode)
     if pingshu_mode == "llm" and not (settings.pingshu_llm_api_key and settings.pingshu_llm_model):
         raise HTTPException(
@@ -127,10 +137,10 @@ async def create_job(
     await _save_upload(book, book_path)
 
     sample_paths: list[str] = []
-    for index, sample in enumerate(voice_samples or [], start=1):
-        if not sample.filename:
-            continue
-        sample_path = uploads / f"voice-{index}-{_safe_filename(sample.filename)}"
+    for index, sample in enumerate(voice_samples, start=1):
+        filename = Path(sample.filename or "")
+        safe_name = _safe_filename(filename.stem)
+        sample_path = uploads / f"voice-{index}-{safe_name}{filename.suffix.lower()}"
         await _save_upload(sample, sample_path)
         sample_paths.append(str(sample_path))
 
@@ -281,7 +291,14 @@ def retry_job(background_tasks: BackgroundTasks, job_id: str) -> RedirectRespons
 
 @app.get("/api/jobs/{job_id}")
 def job_status(job_id: str) -> dict:
-    return _job_for_display(_load_or_404(job_id))
+    job = _load_or_404(job_id)
+    return {
+        "status": job["status"],
+        "progress": job.get("progress", 0),
+        "message": _job_message(job),
+        "chunks_done": job.get("chunks_done", 0),
+        "chunks_total": job.get("chunks_total", 0),
+    }
 
 
 @app.get("/jobs/{job_id}/download/{name}")
@@ -880,7 +897,7 @@ def _is_remote_url(server_url: str) -> bool:
 
 def _job_for_display(job: dict) -> dict:
     view = dict(job)
-    view["message"] = _display_message(view.get("message"))
+    view["message"] = _job_message(job)
     provider = str(view.get("provider") or "")
     if provider == "voxcpm":
         view["provider_label"] = "VoxCPM2 表演引擎"
@@ -895,8 +912,10 @@ def _job_for_display(job: dict) -> dict:
     return view
 
 
-def _display_message(message: object) -> str:
-    text = str(message or "")
+def _job_message(job: dict) -> str:
+    if job["status"] == "error":
+        return "音频未生成。错误详情保存在本机的任务记录中。"
+    text = str(job.get("message") or "")
     separator = text.find("：")
     prefix = text[:separator] if separator >= 0 else ""
     if separator >= 0 and "第" in prefix and "段" in prefix:

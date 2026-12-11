@@ -26,7 +26,7 @@ python -m venv .venv
 | IndexTTS2 | 填 `INDEXTTS2_SERVER_URL`，启动支持本机 `/synthesize` 或远程 `/synthesize-file` 接口的适配服务。 |
 | VoxCPM2 | 填 `VOXCPM_SERVER_URL`，启动下面的适配服务。 |
 
-程序会按所选模式把文本和所需的参考音频交给对应服务。使用已获授权的书稿和声音。网页及适配服务按本机单人使用设置。
+程序会按所选模式把文本和所需的参考音频交给对应服务。参考录音可使用 WAV、MP3、M4A、FLAC 等本地音频文件。使用已获授权的书稿和声音。网页及适配服务按本机单人使用设置。
 
 ### VoxCPM2 适配服务
 
