@@ -28,6 +28,8 @@ python -m venv .venv
 
 程序会按所选模式把文本和所需的参考音频交给对应服务。参考录音可使用 WAV、MP3、M4A、FLAC 等本地音频文件。使用已获授权的书稿和声音。网页及适配服务按本机单人使用设置。
 
+IndexTTS2 需要转换参考录音时，会检查实际执行的 FFmpeg 版本。随依赖安装的 Windows x64 版本已经满足要求。若使用其他平台或用 `IMAGEIO_FFMPEG_EXE` 指定已有程序，请使用所在分支已修补的稳定版（8.0.4、8.1.4、9.0.2 或 9.1 及更新发行版）。[FFmpeg 安全公告](https://ffmpeg.org/security.html)
+
 ### VoxCPM2 适配服务
 
 先按 [VoxCPM 项目说明](https://github.com/OpenBMB/VoxCPM)安装引擎和模型。如果用独立的引擎环境，在该环境中再安装 `fastapi uvicorn python-multipart soundfile`，并在本项目目录执行：

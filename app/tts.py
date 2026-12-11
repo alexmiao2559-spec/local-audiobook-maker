@@ -198,6 +198,25 @@ class IndexTTS2Client:
             raise TtsError("Remote IndexTTS2 returned an empty audio file.")
 
 
+def _reference_ffmpeg() -> str:
+    try:
+        executable = imageio_ffmpeg.get_ffmpeg_exe()
+        version = subprocess.run(
+            [executable, "-version"], check=True, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=10,
+        ).stdout
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        raise TtsError("未能确认用于转换参考录音的 FFmpeg 版本。") from exc
+
+    match = re.match(r"^ffmpeg version n?(\d+)\.(\d+)(?:\.(\d+))?", version)
+    if match:
+        release = tuple(int(part or 0) for part in match.groups())
+        minimum = {(8, 0): (8, 0, 4), (8, 1): (8, 1, 4), (9, 0): (9, 0, 2)}
+        if release >= minimum.get(release[:2], (9, 1, 0)):
+            return executable
+    raise TtsError("FFmpeg 版本过旧或不可识别，请使用更新后的官方稳定版转换参考录音。")
+
+
 def _prepare_indextts2_reference(path: Path) -> Path:
     if not path.is_file() or path.suffix.lower() not in REFERENCE_AUDIO_SUFFIXES:
         raise TtsError("参考录音须为受支持的本地音频文件。")
@@ -214,7 +233,7 @@ def _prepare_indextts2_reference(path: Path) -> Path:
     with TemporaryDirectory(prefix="reference-", dir=cache_dir) as scratch:
         output = Path(scratch) / "reference.wav"
         command = [
-            imageio_ffmpeg.get_ffmpeg_exe(),
+            _reference_ffmpeg(),
             "-nostdin",
             "-hide_banner",
             "-loglevel", "error",

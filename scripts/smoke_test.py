@@ -26,7 +26,17 @@ def job_status(client: TestClient, job_url: str) -> dict:
 
 
 def check_reference_audio(workspace: Path) -> bytes:
-    from app.tts import _prepare_indextts2_reference
+    from app.tts import TtsError, _prepare_indextts2_reference, _reference_ffmpeg
+
+    version_result = subprocess.CompletedProcess(["ffmpeg", "-version"], 0, "ffmpeg version 8.0.1\n", "")
+    with patch("app.tts.imageio_ffmpeg.get_ffmpeg_exe", return_value="ffmpeg"), \
+         patch("app.tts.subprocess.run", return_value=version_result):
+        try:
+            _reference_ffmpeg()
+        except TtsError:
+            pass
+        else:
+            raise AssertionError("An outdated FFmpeg version was accepted")
 
     original = workspace / "reference.wav"
     with wave.open(str(original), "wb") as audio:
@@ -57,6 +67,7 @@ def main() -> None:
             home = client.get("/")
             home.raise_for_status()
             assert "静音示例" in home.text
+            assert client.get("/static/style.css").headers["content-type"].startswith("text/css")
 
             response = client.post(
                 "/jobs",

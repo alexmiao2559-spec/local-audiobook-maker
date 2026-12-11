@@ -56,9 +56,9 @@ def index(request: Request) -> HTMLResponse:
     settings = get_settings()
     voice_profile = load_default_voice(settings.workspace_path)
     return templates.TemplateResponse(
-        "index.html",
-        {
-            "request": request,
+        request=request,
+        name="index.html",
+        context={
             "jobs": list_jobs(settings.workspace_path)[:8],
             "supported": ", ".join(sorted(SUPPORTED_EXTENSIONS)),
             "elevenlabs_configured": bool(settings.elevenlabs_api_key),
@@ -230,9 +230,9 @@ def job_page(request: Request, job_id: str) -> HTMLResponse:
     settings = get_settings()
     job = _load_or_404(job_id)
     return templates.TemplateResponse(
-        "job.html",
-        {
-            "request": request,
+        request=request,
+        name="job.html",
+        context={
             "job": _job_for_display(job),
             "workspace": settings.workspace_path,
         },
@@ -324,7 +324,9 @@ def share_page(request: Request, job_id: str) -> HTMLResponse:
     job = _load_or_404(job_id)
     if job.get("status") != "done":
         raise HTTPException(status_code=404, detail="Audiobook is not ready")
-    return templates.TemplateResponse("job.html", {"request": request, "job": _job_for_display(job), "share_mode": True})
+    return templates.TemplateResponse(
+        request=request, name="job.html", context={"job": _job_for_display(job), "share_mode": True}
+    )
 
 
 def process_job(job_id: str) -> None:
