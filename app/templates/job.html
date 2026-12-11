@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ job.title }} · 有声书</title>
+  <link rel="stylesheet" href="/static/style.css?v=3">
+  {% if not share_mode %}
+  <script defer src="/static/app.js?v=3"></script>
+  {% endif %}
+</head>
+<body data-job-id="{{ job.id }}">
+  <main class="shell narrow">
+    <section class="header">
+      <div>
+        <h1>{{ job.title }}</h1>
+        <p>{{ job.provider_label }}</p>
+      </div>
+      <a class="link-button" href="/">新建任务</a>
+    </section>
+
+    <section class="panel">
+      <div class="progress-top">
+        <strong id="status">{{ job.status }}</strong>
+        <span id="progress-label">{{ job.progress }}%</span>
+      </div>
+      <div class="progress"><div id="progress-bar" style="width: {{ job.progress }}%"></div></div>
+      <p id="message" class="message">{{ job.message }}</p>
+      <p class="muted">
+        分段：<span id="chunks">{{ job.chunks_done }}/{{ job.chunks_total }}</span>
+        {% if job.preview_chunks %} · 试听：前 {{ job.preview_chunks }} 段{% endif %}
+      </p>
+    </section>
+
+    {% if job.status == "done" and job.output_file %}
+    <section class="panel">
+      <h2>播放和分享</h2>
+      <audio controls src="/jobs/{{ job.id }}/download/{{ job.output_file }}?v={{ job.updated_at }}"></audio>
+      {% if not share_mode %}
+      <form action="/jobs/{{ job.id }}/retry" method="post" class="inline-form">
+        <button type="submit">{% if job.preview_chunks %}重新生成试听{% else %}重新生成{% endif %}</button>
+        <span class="muted">复用书稿和原生成模式。</span>
+      </form>
+      {% endif %}
+      {% if not share_mode and job.preview_chunks and job.chunks_available and job.chunks_available > job.chunks_total %}
+      <form action="/jobs/{{ job.id }}/continue" method="post" class="inline-form">
+        <button type="submit">继续生成整本</button>
+        <span class="muted">已试听 {{ job.chunks_total }} 段，共 {{ job.chunks_available }} 段。续作会复用已生成音频。</span>
+      </form>
+      {% endif %}
+      <div class="download-row">
+        <a class="primary-link" href="/jobs/{{ job.id }}/download/{{ job.output_file }}?v={{ job.updated_at }}">下载音频</a>
+      </div>
+      {% if job.combine_method == "binary-fallback" %}
+      <p class="warn-text">当前没有检测到 ffmpeg，已用兼容性较弱的方式合并 MP3。安装 ffmpeg 后重新生成会更稳。</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if job.status == "error" %}
+    <section class="panel error">
+      <h2>任务失败</h2>
+      <p>{{ job.message }}</p>
+      {% if not share_mode %}
+      <form action="/jobs/{{ job.id }}/retry" method="post" class="inline-form">
+        <button type="submit">重试生成</button>
+        <span class="muted">复用书稿和原生成模式。</span>
+      </form>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {% if job.chapters %}
+    <section class="panel">
+      <h2>章节</h2>
+      <div class="chapter-list">
+        {% for chapter in job.chapters %}
+          <div><strong>{{ chapter.title }}</strong><span>{{ chapter.chars }} 字</span></div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv*/
+__pycache__/
+*.py[cod]
+workspace/
+logs/
+*.log
+*.wav
+*.mp3
+*.m4a
+*.flac
+checkpoints/
+models/

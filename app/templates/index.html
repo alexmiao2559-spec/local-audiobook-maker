@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>有声书制作器</title>
+  <link rel="stylesheet" href="/static/style.css?v=3">
+</head>
+<body>
+  <main class="shell">
+    <section class="header app-header">
+      <div>
+        <h1>有声书制作器</h1>
+        <p>上传书稿，试听并下载分段合成的音频。</p>
+      </div>
+    </section>
+
+    <section class="panel quick-panel">
+      <form action="/jobs" method="post" enctype="multipart/form-data" class="quick-form">
+        <div class="quick-top">
+          <label class="wide">
+            <span>书稿文件</span>
+            <input type="file" name="book" accept=".txt,.pdf,.docx,.epub" required>
+            <small>{{ supported }}。扫描版 PDF 先 OCR。</small>
+          </label>
+
+          <label class="wide">
+            <span>你的声音样本</span>
+            <input type="file" name="voice_samples" accept="audio/*" multiple>
+            <small>
+              {% if voice_profile %}
+              已记住 {{ voice_profile.name }}，VoxCPM2 和 IndexTTS2 可复用。
+              {% else %}
+              静音示例可留空。实际配音请使用已获授权的录音。
+              {% endif %}
+            </small>
+          </label>
+        </div>
+
+        <div class="quick-controls">
+          <label class="wide">
+            <span>生成模式</span>
+            <select name="provider">
+              <option value="demo" selected>静音示例</option>
+              <option value="voxcpm" {% if not voxcpm_configured %}disabled{% endif %}>VoxCPM2{% if not voxcpm_configured %}（未配置）{% endif %}</option>
+              <option value="indextts2" {% if not indextts2_configured %}disabled{% endif %}>IndexTTS2{% if not indextts2_configured %}（未配置）{% endif %}</option>
+              <option value="elevenlabs" {% if not elevenlabs_configured %}disabled{% endif %}>ElevenLabs{% if not elevenlabs_configured %}（未配置）{% endif %}</option>
+            </select>
+          </label>
+          <label class="wide">
+            <span>声音样本文字稿</span>
+            <textarea name="voice_reference_text" rows="5" placeholder="把你录这段声音时念的文字贴在这里">{{ voice_profile.reference_text if voice_profile and voice_profile.reference_text else "" }}</textarea>
+            <small>VoxCPM2 参考用，可留空。</small>
+          </label>
+
+          {% if elevenlabs_configured %}
+          <label>
+            <span>ElevenLabs 声音 ID</span>
+            <input type="text" name="voice_id" placeholder="已经有声音 ID 时填写">
+          </label>
+          {% endif %}
+
+          {% if voxcpm_configured or indextts2_configured %}
+          <label class="checkline">
+            <input type="checkbox" name="remember_voice">
+            <span>在本机记住声音样本</span>
+          </label>
+          {% endif %}
+
+          <label>
+            <span>书名</span>
+            <input type="text" name="title" placeholder="可不填">
+          </label>
+
+          <label>
+            <span>试听段数</span>
+            <input type="number" name="preview_chunks" min="0" max="20" value="3">
+          </label>
+
+          <div class="actions">
+            <button type="submit">开始制作</button>
+          </div>
+        </div>
+
+        <input type="hidden" name="style_key" value="pingshu">
+        <input type="hidden" name="direction_mode" value="none">
+        <input type="hidden" name="pingshu_mode" value="none">
+        <input type="hidden" name="pingshu_performance" value="on">
+      </form>
+    </section>
+
+    {% if jobs %}
+    <section class="jobs compact-jobs">
+      <div class="section-title">
+        <h2>最近任务</h2>
+      </div>
+      <div class="job-list">
+        {% for job in jobs %}
+          <a class="job-row" href="/jobs/{{ job.id }}">
+            <strong>{{ job.title }}</strong>
+            <span>{{ job.status }} · {{ job.progress }}%</span>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+  </main>
+</body>
+</html>
